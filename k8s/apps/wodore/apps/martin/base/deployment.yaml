@@ -28,7 +28,7 @@ spec:
         fsGroupChangePolicy: "OnRootMismatch"
       containers:
         - name: wd-martin
-          image: ghcr.io/maplibre/martin:1.16.1
+          image: ghcr.io/maplibre/martin:2.1.0
           imagePullPolicy: Always
           securityContext:
             allowPrivilegeEscalation: false
@@ -47,12 +47,19 @@ spec:
                   key: uri
             - name: MARTIN_SYNC_MOUNT
               value: "/martin_sync"
-          command:
-            - /bin/sh
-            - -c
-            - |
-              martin --config /martin_sync/config/martin.yaml \
-                --webui enable-for-all
+          # Martin >= 2.0 images are Wolfi packages on scratch: no shell,
+          # so the old `/bin/sh -c` wrapper cannot start. Keep the image
+          # ENTRYPOINT (/usr/local/bin/martin) and pass args only - the
+          # sync-watcher's `pkill -f "martin --config"` still matches the
+          # resulting cmdline. stdout is not a TTY in k8s, so 2.0 keeps the
+          # plain log stream on its own (no --no-tui needed). DATABASE_URL
+          # stays: 2.0 no longer reads it as an env var, but martin.yaml
+          # references it (postgres.connection_string: $DATABASE_URL).
+          args:
+            - --config
+            - /martin_sync/config/martin.yaml
+            - --webui
+            - enable-for-all
           volumeMounts:
             - name: martin-sync
               mountPath: /martin_sync
