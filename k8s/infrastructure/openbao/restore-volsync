@@ -41,8 +41,15 @@ fi
 kubectl -n $SRC_NAMESPACE exec -it openbao-0 -- sh -c "
 export BAO_TOKEN='$BAO_TOKEN'
 bao login \"\$BAO_TOKEN\" >/dev/null 2>&1 || { echo 'Failed to login to OpenBao'; exit 1; }
+# Never pin the pod's service account token as token_reviewer_jwt: it is
+# bound to this pod object and dies with it (StatefulSet rollouts, node
+# drains). From then on every kubernetes login fails with a generic
+# 'permission denied' because TokenReview is sent with the dead
+# credential. Leave it empty: OpenBao then reads its own live token from
+# the mount, which kubelet keeps rotating. The explicit empty value also
+# clears a token pinned into storage by an older restore.
 bao write auth/kubernetes/config \
-  token_reviewer_jwt=\"\$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)\" \
+  token_reviewer_jwt=\"\" \
   kubernetes_host=\"https://kubernetes.default.svc:443\" \
   kubernetes_ca_cert=@/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
 "
