@@ -104,6 +104,31 @@ Example:
 
 <<< @/../k8s/apps/podinfo/base/secrets.yaml{yaml} [vaultauth.yaml]
 
+## Troubleshooting
+
+### Every Kubernetes login fails with `permission denied`
+
+**Symptom**: `vault-secrets-operator` reports `VaultClientConfigError ... Failed to get Vault
+auth login ... permission denied` for all of its secrets, the `openbao-configure-policies` job
+cannot log in, and a direct login with a freshly minted service account token is denied as well
+— while roles, RBAC and the API server are fine. It starts right after `openbao-0` was
+recreated (chart rollout, node drain). Existing Kubernetes Secrets keep working, which hides
+it until something needs a fresh login.
+
+**Cause**: a pod-bound service account token pinned as `token_reviewer_jwt` in
+`auth/kubernetes/config` (older versions of `restore-volsync` did this). The token dies with
+its pod, so TokenReview is sent with a dead credential, and OpenBao collapses the resulting
+401 into the generic denial.
+
+```bash
+# inside openbao-0, with a root token (bao operator generate-root if needed)
+bao read auth/kubernetes/config # token_reviewer_jwt_set must be false
+bao write auth/kubernetes/config \
+  token_reviewer_jwt="" \
+  kubernetes_host="https://kubernetes.default.svc:443" \
+  kubernetes_ca_cert=@/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+```
+
 ## Resources
 
 * Unseal: <https://openbao.org/docs/configuration/seal/static/>
